@@ -322,7 +322,11 @@ class handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
-        path = parsed.path
+        path = qs.pop("__path", [parsed.path])[0]
+        if not path.startswith("/"):
+            path = "/" + path
+        if path == "/api/index":
+            path = "/watch" if "v" in qs else ("/resolve" if "url" in qs else "/")
 
         try:
             max_res = int(qs.get("max_res", ["1080"])[0])
@@ -394,7 +398,11 @@ class handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path != "/api/set":
+        qs = urllib.parse.parse_qs(parsed.query)
+        path = qs.pop("__path", [parsed.path])[0]
+        if not path.startswith("/"):
+            path = "/" + path
+        if path != "/api/set":
             self._send_json(404, {"error": "Unknown endpoint"})
             return
 
