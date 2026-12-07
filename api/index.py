@@ -10,6 +10,7 @@ SyncVR yt-dlp Relay for Vercel + VRChat (PC & Quest)
 import base64
 import json
 import os
+import shutil
 import tempfile
 import threading
 import time
@@ -121,6 +122,31 @@ def _get_cookiefile():
     return cookie_path
 
 
+def _detect_js_runtimes() -> dict:
+    runtimes = {}
+    deno = shutil.which("deno")
+    if deno:
+        runtimes["deno"] = {"path": deno}
+
+    node = shutil.which("node")
+    if not node:
+        try:
+            import nodejs_wheel  # type: ignore
+            candidate = os.path.join(os.path.dirname(nodejs_wheel.__file__), "bin", "node")
+            if os.path.isfile(candidate):
+                node = candidate
+        except Exception:
+            pass
+    if not node:
+        for p in ("/usr/local/bin/node", "/usr/bin/node", "/var/lang/bin/node"):
+            if os.path.isfile(p):
+                node = p
+                break
+    if node:
+        runtimes["node"] = {"path": node}
+    return runtimes
+
+
 def resolve_video(url: str, max_res: int = 1080) -> dict:
     now = time.time()
     cache_key = (url, max_res)
@@ -145,15 +171,22 @@ def resolve_video(url: str, max_res: int = 1080) -> dict:
         "noplaylist": True,
         "extract_flat": False,
         "skip_download": True,
+        "cachedir": os.path.join(tempfile.gettempdir(), "ytdlp_cache"),
+        "remote_components": ["ejs:github"],
     }
+
+    js_runtimes = _detect_js_runtimes()
+    if js_runtimes:
+        base_opts["js_runtimes"] = js_runtimes
 
     cookiefile = _get_cookiefile()
     if cookiefile:
         base_opts["cookiefile"] = cookiefile
 
     attempts = [
-        {**base_opts, "extractor_args": {"youtube": {"player_client": ["android_vr", "web"]}}},
         base_opts,
+        {**base_opts, "extractor_args": {"youtube": {"player_client": ["tv", "web"]}}},
+        {**base_opts, "extractor_args": {"youtube": {"player_client": ["android_vr", "web"]}}},
     ]
 
     info = None
